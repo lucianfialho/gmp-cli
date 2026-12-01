@@ -71,7 +71,8 @@ Get the account ID from `gmp gtm accounts` and container ID from `gmp gtm contai
 
 - **Default (no `-w`)**: reads the **published (live) container version** via `versions:live` — what actually runs on the site. The legacy `-w 0` means the same.
 - `-w <ID>`: reads that workspace (a draft; may contain unpublished changes).
-- **No published version**: the command fails with `Container ... has no published version`. It never falls back to a workspace silently — use `-w <ID>` if you want the draft.
+- **No published version**: the command fails with an error saying the container has no published version (when the API answers 404 it also shows the API message and notes that `-p` may be wrong or not accessible). It never falls back to a workspace silently — use `-w <ID>` if you want the draft.
+- `-p` must be `accounts/<ID>/containers/<ID>` and `-w` a numeric ID; anything else is rejected before calling the API.
 - **Behavior change:** in gmp-cli 1.5.0 and earlier the default was the "Default Workspace". Results from older runs may differ.
 - The source is printed to **stderr** (`Source: published version 42 (...)` / `Source: workspace 3 (...)`). In JSON, each item has `source: { type: "live_version" | "workspace", id }`; the output is still an array.
 

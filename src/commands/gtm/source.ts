@@ -38,6 +38,12 @@ export async function listGtmResource<K extends GtmResourceKind>(
   workspace: string | undefined,
   kind: K
 ): Promise<{ items: ItemOf<K>[]; source: GtmSource }> {
+  if (!CONTAINER_PATH_RE.test(containerPath)) {
+    throw new Error(`Invalid container path "${containerPath}". Expected accounts/<ACCOUNT_ID>/containers/<CONTAINER_ID>`);
+  }
+  if (!isLiveRequest(workspace) && !/^\d+$/.test(String(workspace))) {
+    throw new Error(`Invalid workspace ID "${workspace}". Expected a numeric ID`);
+  }
   if (isLiveRequest(workspace)) {
     let version: tagmanager_v2.Schema$ContainerVersion | undefined;
     try {
@@ -46,7 +52,7 @@ export async function listGtmResource<K extends GtmResourceKind>(
     } catch (err) {
       const status = (err as { code?: unknown; status?: unknown }).status ?? (err as { code?: unknown }).code;
       if (Number(status) === 404) {
-        throw noPublishedVersionError(containerPath);
+        throw noPublishedVersionError(containerPath, (err as Error).message);
       }
       throw err;
     }
@@ -81,11 +87,14 @@ export async function listGtmResource<K extends GtmResourceKind>(
   return { items, source: { type: "workspace", id: String(workspace), path: parent } };
 }
 
-function noPublishedVersionError(containerPath: string): Error {
-  return new Error(
-    `Container ${containerPath} has no published version. ` +
-      "Use -w <workspace_id> to read a workspace (draft) instead."
-  );
+const CONTAINER_PATH_RE = /^accounts\/\d+\/containers\/\d+$/;
+
+function noPublishedVersionError(containerPath: string, apiMessage?: string): Error {
+  const detail = apiMessage
+    ? `No live version found for ${containerPath} (API: ${apiMessage}). ` +
+      "Either the container has no published version, or the container path (-p) is wrong / not accessible — check -p with `gmp gtm containers -a <ACCOUNT_ID>`. "
+    : `Container ${containerPath} has no published version. `;
+  return new Error(detail + "To read a workspace (draft) instead, use -w <workspace_id>.");
 }
 
 /** Human-readable description of the source, printed to stderr so stdout stays parseable. */

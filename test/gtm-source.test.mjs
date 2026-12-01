@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { listGtmResource, describeSource } from "../dist/commands/gtm/source.js";
 import { mapTrigger } from "../dist/commands/gtm/triggers.js";
 import { mapTag } from "../dist/commands/gtm/tags.js";
+import { mapVariable } from "../dist/commands/gtm/variables.js";
 
 const CONTAINER = "accounts/1/containers/2";
 
@@ -100,13 +101,16 @@ test("(b) acionador sem customEventFilter sai com lista vazia; tabela não muda 
 });
 
 // (c) sem versão publicada dá erro, nunca cai para workspace
-test("(c) contêiner sem versão publicada (404) dá erro claro e não consulta workspaces", async () => {
-  const err = Object.assign(new Error("Not found"), { code: 404, status: 404 });
+test("(c) 404 em versions.live dá erro claro (sem versão publicada ou -p errado), com a mensagem da API, e não consulta workspaces", async () => {
+  const err = Object.assign(new Error("Requested entity was not found."), { code: 404, status: 404 });
   const { tagmanager, calls } = fakeTagManager({ liveError: err });
-  await assert.rejects(
-    listGtmResource(tagmanager, CONTAINER, undefined, "tag"),
-    /has no published version/
-  );
+  await assert.rejects(listGtmResource(tagmanager, CONTAINER, undefined, "tag"), (e) => {
+    assert.match(e.message, /no published version/);
+    assert.match(e.message, /container path \(-p\) is wrong/);
+    assert.match(e.message, /Requested entity was not found\./);
+    assert.match(e.message, /-w <workspace_id>/);
+    return true;
+  });
   assert.deepEqual(calls.map((c) => c.method), ["versions.live"]);
 });
 
@@ -140,4 +144,32 @@ test("origem descrita para humanos (stderr) e no JSON de tags", () => {
   assert.match(describeSource({ type: "workspace", id: "3", path: "p" }), /workspace 3/);
   const row = mapTag({ tagId: "1" }, true, { type: "workspace", id: "3", path: "p" });
   assert.deepEqual(row.source, { type: "workspace", id: "3" });
+});
+
+test("-p e -w inválidos são recusados antes de chamar a API", async () => {
+  const { tagmanager, calls } = fakeTagManager({ live: LIVE });
+  await assert.rejects(listGtmResource(tagmanager, "accounts/1/containers/2/../9", undefined, "tag"), /Invalid container path/);
+  await assert.rejects(listGtmResource(tagmanager, CONTAINER, "3/../..", "tag"), /Invalid workspace ID/);
+  assert.deepEqual(calls, []);
+});
+
+test("--workspace pagina até o fim (nextPageToken)", async () => {
+  const calls = [];
+  const pages = { undefined: { trigger: [{ triggerId: "1" }], nextPageToken: "p2" }, p2: { trigger: [{ triggerId: "2" }] } };
+  const tagmanager = { accounts: { containers: { workspaces: { triggers: { list: async ({ pageToken }) => {
+    calls.push(pageToken);
+    return { data: pages[String(pageToken)] };
+  } } } } } };
+  const { items } = await listGtmResource(tagmanager, CONTAINER, "3", "trigger");
+  assert.deepEqual(items.map((t) => t.triggerId), ["1", "2"]);
+  assert.deepEqual(calls, [undefined, "p2"]);
+});
+
+test("JSON de variáveis traz payload e origem; tabela só as colunas base", () => {
+  const src = { type: "live_version", id: "42", path: "p" };
+  const v = { variableId: "3", name: "dlv", type: "v", parameter: [{ key: "name", value: "ecommerce.value" }] };
+  const json = mapVariable(v, true, src);
+  assert.deepEqual(json.parameter, v.parameter);
+  assert.deepEqual(json.source, { type: "live_version", id: "42" });
+  assert.deepEqual(Object.keys(mapVariable(v, false, src)), ["variableId", "name", "type"]);
 });
