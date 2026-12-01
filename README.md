@@ -228,16 +228,20 @@ gmp gtm containers -a ACCOUNT_ID
 ### List tags, triggers, and variables
 
 ```bash
-# Uses default workspace automatically
+# Default: the PUBLISHED (live) container version — what actually runs on the site
 gmp gtm tags -p accounts/X/containers/Y -f table
 gmp gtm triggers -p accounts/X/containers/Y -f table
 gmp gtm variables -p accounts/X/containers/Y -f table
 
-# Specific workspace
+# A specific workspace (draft — may contain unpublished changes)
 gmp gtm tags -p accounts/X/containers/Y -w 3 -f table
 ```
 
-JSON output includes the full API payload — `parameter[]`, `filter[]`, `fingerprint`, `path`, and `blockingTriggerId[]`. Use `-f json` for audits and automation:
+> **Behavior change (after 1.5.0):** without `-w`, these commands now read the published container version (`versions:live`). In 1.5.0 and earlier they read the Default Workspace (draft). Pass `-w <workspace_id>` to read a workspace. If the container has never been published, the command fails with a clear error — it never falls back to a workspace silently.
+
+Every run prints where the data came from on **stderr** (e.g. `Source: published version 42 (accounts/X/containers/Y/versions/42)` or `Source: workspace 3 (...)`), so stdout stays parseable. In JSON, each item also carries `source: { "type": "live_version" | "workspace", "id": "<versionId | workspaceId>" }`; the output is still a JSON array.
+
+JSON output includes the full API payload — `parameter[]`, `filter[]`, `autoEventFilter[]`, `customEventFilter[]` (triggers: which dataLayer event fires a Custom Event trigger), `fingerprint`, `path`, and `blockingTriggerId[]`. Use `-f json` for audits and automation:
 
 ```bash
 # Find all variable references used inside tag parameters (unused variable audit)

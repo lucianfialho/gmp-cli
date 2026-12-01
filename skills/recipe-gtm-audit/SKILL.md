@@ -29,6 +29,8 @@ gmp gtm containers -a ACCOUNT_ID
 
 Note the container `path` — you'll need it for all subsequent commands.
 
+> **What gets audited:** without `-w`, the tags/triggers/variables commands read the **published (live) version** — what actually runs on the site. The source (`Source: published version N`) is printed to stderr. To audit pending, unpublished changes, add `-w <workspace_id>`. A container that was never published makes these commands fail; use `-w` in that case. (In gmp-cli 1.5.0 and earlier the default was the Default Workspace.)
+
 ### Step 2: Inventory all tags
 
 ```bash
@@ -41,6 +43,13 @@ Review: tag types, which triggers fire them, and any paused tags.
 
 ```bash
 gmp gtm triggers -p accounts/X/containers/Y -f table
+```
+
+To see which dataLayer event fires each Custom Event trigger:
+
+```bash
+gmp gtm triggers -p accounts/X/containers/Y -f json \
+  | jq '[.[] | select(.type == "customEvent") | {name, event: [.customEventFilter[]?.parameter[]? | select(.key == "arg1") | .value]}]'
 ```
 
 ### Step 4: Inventory variables
@@ -74,3 +83,4 @@ gmp gtm tags -p accounts/X/containers/Y -f json | jq '[.[] | select(.paused == "
 - **Custom HTML tags**: These run arbitrary JavaScript — review for security and performance.
 - **Version bloat**: If tag counts are growing fast, the container may need cleanup.
 - **Orphan triggers**: Triggers not attached to any tag.
+- **Draft vs. live drift**: compare the default output (published) with `-w <workspace_id>` (draft) to spot unpublished changes.

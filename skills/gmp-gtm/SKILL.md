@@ -24,9 +24,9 @@ gmp gtm <command> [flags]
 |---------|-------------|
 | `accounts` | List GTM accounts |
 | `containers` | List containers for an account |
-| `tags` | List tags in a container workspace |
-| `triggers` | List triggers in a container workspace |
-| `variables` | List variables in a container workspace |
+| `tags` | List tags of the published version (or a workspace with `-w`) |
+| `triggers` | List triggers of the published version (or a workspace with `-w`) |
+| `variables` | List variables of the published version (or a workspace with `-w`) |
 | `versions` | List published container versions |
 
 ## Quick Reference
@@ -41,12 +41,12 @@ gmp gtm containers -a ACCOUNT_ID
 ### List tags, triggers, and variables
 
 ```bash
-# Uses default workspace automatically
+# Default: the published (live) container version
 gmp gtm tags -p accounts/X/containers/Y -f table
 gmp gtm triggers -p accounts/X/containers/Y -f table
 gmp gtm variables -p accounts/X/containers/Y -f table
 
-# Specific workspace
+# Specific workspace (draft, may contain unpublished changes)
 gmp gtm tags -p accounts/X/containers/Y -w 3 -f table
 ```
 
@@ -67,11 +67,14 @@ accounts/{ACCOUNT_ID}/containers/{CONTAINER_ID}
 
 Get the account ID from `gmp gtm accounts` and container ID from `gmp gtm containers -a ACCOUNT_ID`.
 
-## Workspace Behavior
+## Source: published version vs. workspace
 
-- Default: `-w 0` uses the "Default Workspace" automatically.
-- Specify `-w <ID>` for a specific workspace.
-- The CLI resolves the default workspace by listing workspaces and picking "Default Workspace" or the first available.
+- **Default (no `-w`)**: reads the **published (live) container version** via `versions:live` — what actually runs on the site. The legacy `-w 0` means the same.
+- `-w <ID>`: reads that workspace (a draft; may contain unpublished changes).
+- **No published version**: the command fails with an error saying the container has no published version (when the API answers 404 it also shows the API message and notes that `-p` may be wrong or not accessible). It never falls back to a workspace silently — use `-w <ID>` if you want the draft.
+- `-p` must be `accounts/<ID>/containers/<ID>` and `-w` a numeric ID; anything else is rejected before calling the API.
+- **Behavior change:** in gmp-cli 1.5.0 and earlier the default was the "Default Workspace". Results from older runs may differ.
+- The source is printed to **stderr** (`Source: published version 42 (...)` / `Source: workspace 3 (...)`). In JSON, each item has `source: { type: "live_version" | "workspace", id }`; the output is still an array.
 
 ## Output Columns
 
@@ -93,6 +96,7 @@ Table and CSV output is simplified. **JSON output includes full API fields** —
 | `blockingTriggerId` | Array of blocking trigger IDs |
 | `fingerprint` | Tag fingerprint |
 | `path` | Full resource path |
+| `source` | `{ type: "live_version" \| "workspace", id }` — where the item came from |
 
 ### Triggers (`-f table`)
 | Column | Description |
@@ -106,9 +110,11 @@ Table and CSV output is simplified. **JSON output includes full API fields** —
 |-------|-------------|
 | `filter` | Trigger condition filters |
 | `autoEventFilter` | Auto-event filters |
+| `customEventFilter` | Custom Event conditions — which dataLayer `event` fires the trigger |
 | `parameter` | Trigger parameter array |
 | `fingerprint` | Trigger fingerprint |
 | `path` | Full resource path |
+| `source` | `{ type: "live_version" \| "workspace", id }` — where the item came from |
 
 ### Variables (`-f table`)
 | Column | Description |
@@ -123,11 +129,12 @@ Table and CSV output is simplified. **JSON output includes full API fields** —
 | `parameter` | Variable parameter array |
 | `fingerprint` | Variable fingerprint |
 | `path` | Full resource path |
+| `source` | `{ type: "live_version" \| "workspace", id }` — where the item came from |
 
 ## Tips
 
 - Get the container path from `gmp gtm containers -a ACCOUNT_ID` -- use the `path` column.
-- Tags, triggers, and variables are workspace-scoped. Use `-w 0` for the default workspace.
+- Tags, triggers, and variables default to the published version. Use `-w <ID>` to inspect a draft workspace (e.g. before publishing).
 - Use `gmp gtm versions` to see publish history and compare tag/trigger/variable counts across versions.
 - Pipe to `jq` for analysis: `gmp gtm tags ... -f json | jq '[.[] | select(.type == "html")]'`
 - **Unused variable audit:** extract all `{{VarName}}` references from `parameter[].value` across tags, triggers, and variables, then diff against the variables list.
